@@ -1,0 +1,1329 @@
+openapi: 3.0.3
+
+info:
+  title: Inventory & Sales Management API
+  description: |
+    REST API for Inventory and Sales Management System.
+    Supports authentication, product management, sales tracking,
+    analytics, pagination, filtering and role-based access control.
+
+    ## Authentication
+    Most endpoints require a JWT Bearer token. Login via `POST /auth/login`,
+    then click **Authorize** and paste the token.
+
+    ## Roles
+    - **admin** – Full access to all endpoints
+    - **staff** – Can view products, create and view sales
+  version: 3.0.0
+  contact:
+    name: API Support
+    email: support@example.com
+
+servers:
+  - url: http://localhost:3000/api
+    description: Local Development Server
+
+security:
+  - BearerAuth: []
+
+tags:
+  - name: Health
+    description: Server health check
+  - name: Auth
+    description: Authentication & authorization
+  - name: Products
+    description: Product inventory management
+  - name: Sales
+    description: Sales management
+  - name: Users
+    description: User management (Admin only)
+  - name: Analytics
+    description: Business analytics and reporting (Admin only)
+
+paths:
+
+  # ─── Health ─────────────────────────────────────────────────────────────────
+  /health:
+    get:
+      tags: [Health]
+      summary: Server health check
+      security: []
+      responses:
+        '200':
+          description: Server is running
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Server is running
+                  timestamp:
+                    type: string
+                    format: date-time
+
+  # ─── Auth ────────────────────────────────────────────────────────────────────
+  /auth/test:
+    get:
+      tags: [Auth]
+      summary: Auth service health check
+      security: []
+      responses:
+        '200':
+          description: Auth API is working
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Auth API working ✅
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Login
+      description: Authenticate with email and password to receive a JWT token.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: admin@example.com
+                password:
+                  type: string
+                  example: password123
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Login successful
+                  data:
+                    type: object
+                    properties:
+                      token:
+                        type: string
+                        example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+                      user:
+                        $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a new user
+      description: '**Admin only** – create a new user account.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password]
+              properties:
+                name:
+                  type: string
+                  minLength: 2
+                  maxLength: 50
+                  example: Jane Smith
+                email:
+                  type: string
+                  format: email
+                  example: jane@example.com
+                password:
+                  type: string
+                  minLength: 6
+                  example: securePass1
+                role:
+                  type: string
+                  enum: [admin, staff]
+                  example: staff
+      responses:
+        '201':
+          description: User registered successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Get current user
+      description: Returns the profile of the authenticated user.
+      responses:
+        '200':
+          description: Current user profile
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Logout
+      description: Invalidates the current JWT token (blacklists it).
+      responses:
+        '200':
+          description: Logged out successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/forgot-password:
+    post:
+      tags: [Auth]
+      summary: Forgot password
+      description: Sends a password reset token to the user's email address.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: user@example.com
+      responses:
+        '200':
+          description: Reset email sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+
+  /auth/reset-password:
+    post:
+      tags: [Auth]
+      summary: Reset password
+      description: Reset password using the token received via email.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resetToken, newPassword]
+              properties:
+                resetToken:
+                  type: string
+                  example: abc123resettoken
+                newPassword:
+                  type: string
+                  minLength: 6
+                  example: newSecurePass1
+      responses:
+        '200':
+          description: Password reset successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+
+  # ─── Products ────────────────────────────────────────────────────────────────
+  /products:
+    get:
+      tags: [Products]
+      summary: List all products
+      description: Returns a paginated, filterable list of products.
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - in: query
+          name: search
+          schema:
+            type: string
+          description: Search by name or SKU
+        - in: query
+          name: category
+          schema:
+            type: string
+          description: Filter by category
+        - in: query
+          name: minPrice
+          schema:
+            type: number
+            minimum: 0
+          description: Minimum price filter
+        - in: query
+          name: maxPrice
+          schema:
+            type: number
+            minimum: 0
+          description: Maximum price filter
+        - in: query
+          name: sort
+          schema:
+            type: string
+            enum: [price, -price, name, -name, quantity, -quantity, createdAt, -createdAt]
+          description: Sort field (prefix `-` for descending)
+      responses:
+        '200':
+          description: Products list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Product'
+                  pagination:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    post:
+      tags: [Products]
+      summary: Create a product
+      description: '**Admin only** – add a new product to inventory.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProductBody'
+      responses:
+        '201':
+          description: Product created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /products/categories:
+    get:
+      tags: [Products]
+      summary: Get all categories
+      description: Returns a distinct list of all product categories.
+      responses:
+        '200':
+          description: Categories list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      type: string
+                    example: [Electronics, Clothing, Food]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /products/low-stock:
+    get:
+      tags: [Products]
+      summary: Get low-stock products
+      description: Returns products whose quantity is at or below their lowStockThreshold.
+      responses:
+        '200':
+          description: Low-stock products
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Product'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /products/{id}:
+    get:
+      tags: [Products]
+      summary: Get a product
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: Product details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Product'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    put:
+      tags: [Products]
+      summary: Update a product
+      description: '**Admin only**'
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProductBody'
+      responses:
+        '200':
+          description: Product updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    delete:
+      tags: [Products]
+      summary: Delete a product
+      description: '**Admin only** – permanently deletes a product.'
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: Product deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ─── Sales ───────────────────────────────────────────────────────────────────
+  /sales:
+    get:
+      tags: [Sales]
+      summary: List all sales
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - in: query
+          name: startDate
+          schema:
+            type: string
+            format: date-time
+          description: Start date filter (ISO 8601)
+        - in: query
+          name: endDate
+          schema:
+            type: string
+            format: date-time
+          description: End date filter (ISO 8601)
+        - in: query
+          name: sort
+          schema:
+            type: string
+            enum: [createdAt, -createdAt, totalAmount, -totalAmount, profit, -profit]
+      responses:
+        '200':
+          description: Sales list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Sale'
+                  pagination:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    post:
+      tags: [Sales]
+      summary: Create a sale
+      description: Record a new sale. Stock is automatically decremented for each product.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSaleBody'
+            example:
+              products:
+                - product: 64a1b2c3d4e5f6a7b8c9d0e1
+                  quantity: 2
+                  sellingPrice: 29.99
+      responses:
+        '201':
+          description: Sale created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Sale'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /sales/export/csv:
+    get:
+      tags: [Sales]
+      summary: Export sales to CSV
+      description: '**Admin only** – download all sales data as a CSV file.'
+      responses:
+        '200':
+          description: CSV file download
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /sales/{id}:
+    get:
+      tags: [Sales]
+      summary: Get a sale
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: Sale details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Sale'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ─── Users ───────────────────────────────────────────────────────────────────
+  /users:
+    get:
+      tags: [Users]
+      summary: List all users
+      description: '**Admin only**'
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - in: query
+          name: search
+          schema:
+            type: string
+          description: Search by name or email
+        - in: query
+          name: role
+          schema:
+            type: string
+            enum: [admin, staff]
+        - in: query
+          name: includeDeleted
+          schema:
+            type: boolean
+          description: Include soft-deleted users
+      responses:
+        '200':
+          description: Users list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/User'
+                  pagination:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /users/stats:
+    get:
+      tags: [Users]
+      summary: Get user statistics
+      description: '**Admin only** – aggregate counts by role/status.'
+      responses:
+        '200':
+          description: User statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      total:
+                        type: integer
+                        example: 25
+                      active:
+                        type: integer
+                        example: 22
+                      deleted:
+                        type: integer
+                        example: 3
+                      byRole:
+                        type: object
+                        properties:
+                          admin:
+                            type: integer
+                            example: 3
+                          staff:
+                            type: integer
+                            example: 22
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /users/{id}:
+    get:
+      tags: [Users]
+      summary: Get a user
+      description: '**Admin only**'
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: User details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    put:
+      tags: [Users]
+      summary: Update a user
+      description: '**Admin only**'
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 2
+                  maxLength: 50
+                  example: Jane Updated
+                email:
+                  type: string
+                  format: email
+                  example: jane.updated@example.com
+                role:
+                  type: string
+                  enum: [admin, staff]
+                  example: admin
+                isActive:
+                  type: boolean
+                  example: true
+      responses:
+        '200':
+          description: User updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    delete:
+      tags: [Users]
+      summary: Soft-delete a user
+      description: '**Admin only** – sets isActive=false and records deletedAt.'
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: User deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /users/{id}/restore:
+    post:
+      tags: [Users]
+      summary: Restore a deleted user
+      description: '**Admin only** – re-activates a soft-deleted user.'
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: User restored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ─── Analytics ───────────────────────────────────────────────────────────────
+  /analytics/summary:
+    get:
+      tags: [Analytics]
+      summary: Dashboard summary
+      description: '**Admin only** – total revenue, profit, sales count, product count, and low-stock count.'
+      parameters:
+        - in: query
+          name: startDate
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: endDate
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Summary KPIs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      totalRevenue:
+                        type: number
+                        example: 15420.50
+                      totalProfit:
+                        type: number
+                        example: 6230.00
+                      totalSales:
+                        type: integer
+                        example: 312
+                      totalProducts:
+                        type: integer
+                        example: 85
+                      lowStockCount:
+                        type: integer
+                        example: 7
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /analytics/daily:
+    get:
+      tags: [Analytics]
+      summary: Daily analytics
+      description: '**Admin only** – day-by-day revenue and profit breakdown.'
+      parameters:
+        - in: query
+          name: startDate
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: endDate
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Daily breakdown
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        date:
+                          type: string
+                          format: date
+                          example: '2024-01-15'
+                        revenue:
+                          type: number
+                          example: 850.00
+                        profit:
+                          type: number
+                          example: 340.00
+                        salesCount:
+                          type: integer
+                          example: 18
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /analytics/monthly:
+    get:
+      tags: [Analytics]
+      summary: Monthly analytics
+      description: '**Admin only** – month-by-month revenue and profit for the current year.'
+      responses:
+        '200':
+          description: Monthly breakdown
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        month:
+                          type: string
+                          example: '2024-01'
+                        revenue:
+                          type: number
+                          example: 12400.00
+                        profit:
+                          type: number
+                          example: 4960.00
+                        salesCount:
+                          type: integer
+                          example: 215
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /analytics/top-products:
+    get:
+      tags: [Analytics]
+      summary: Top-selling products
+      description: '**Admin only** – products ranked by revenue.'
+      parameters:
+        - in: query
+          name: startDate
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: endDate
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
+          description: Number of top products to return
+      responses:
+        '200':
+          description: Top-selling products
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        product:
+                          $ref: '#/components/schemas/Product'
+                        totalQuantitySold:
+                          type: integer
+                          example: 145
+                        totalRevenue:
+                          type: number
+                          example: 4345.55
+                        totalProfit:
+                          type: number
+                          example: 1450.00
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /analytics/low-stock:
+    get:
+      tags: [Analytics]
+      summary: Low-stock analytics
+      description: '**Admin only** – products running low on stock.'
+      responses:
+        '200':
+          description: Low-stock products
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Product'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    IdParam:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[0-9a-fA-F]{24}$'
+        example: 64a1b2c3d4e5f6a7b8c9d0e1
+
+    PageParam:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+      description: Page number
+
+    LimitParam:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 10
+      description: Items per page
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid authentication token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+    Forbidden:
+      description: Insufficient permissions (admin role required)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+    ValidationError:
+      description: Validation failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        message:
+          type: string
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+
+    PaginationMeta:
+      type: object
+      properties:
+        currentPage:
+          type: integer
+          example: 1
+        totalPages:
+          type: integer
+          example: 5
+        totalItems:
+          type: integer
+          example: 48
+        itemsPerPage:
+          type: integer
+          example: 10
+
+    User:
+      type: object
+      properties:
+        _id:
+          type: string
+          example: 64a1b2c3d4e5f6a7b8c9d0e1
+        name:
+          type: string
+          example: John Doe
+        email:
+          type: string
+          format: email
+          example: john@example.com
+        role:
+          type: string
+          enum: [admin, staff]
+          example: staff
+        isActive:
+          type: boolean
+          example: true
+        deletedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    Product:
+      type: object
+      properties:
+        _id:
+          type: string
+          example: 64a1b2c3d4e5f6a7b8c9d0e1
+        name:
+          type: string
+          example: Wireless Mouse
+        sku:
+          type: string
+          example: WM-001
+        category:
+          type: string
+          example: Electronics
+        price:
+          type: number
+          example: 29.99
+        cost:
+          type: number
+          example: 15.00
+        quantity:
+          type: integer
+          example: 150
+        lowStockThreshold:
+          type: integer
+          example: 10
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateProductBody:
+      type: object
+      required: [name, sku, price, cost, quantity]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+          example: Wireless Mouse
+        sku:
+          type: string
+          minLength: 2
+          maxLength: 50
+          example: WM-001
+        category:
+          type: string
+          maxLength: 50
+          example: Electronics
+        price:
+          type: number
+          minimum: 0
+          example: 29.99
+        cost:
+          type: number
+          minimum: 0
+          example: 15.00
+        quantity:
+          type: integer
+          minimum: 0
+          example: 150
+        lowStockThreshold:
+          type: integer
+          minimum: 0
+          example: 10
+
+    UpdateProductBody:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+        sku:
+          type: string
+          minLength: 2
+          maxLength: 50
+        category:
+          type: string
+          maxLength: 50
+        price:
+          type: number
+          minimum: 0
+        cost:
+          type: number
+          minimum: 0
+        quantity:
+          type: integer
+          minimum: 0
+        lowStockThreshold:
+          type: integer
+          minimum: 0
+
+    SaleProduct:
+      type: object
+      properties:
+        product:
+          $ref: '#/components/schemas/Product'
+        quantity:
+          type: integer
+          example: 2
+        sellingPrice:
+          type: number
+          example: 29.99
+
+    Sale:
+      type: object
+      properties:
+        _id:
+          type: string
+          example: 64a1b2c3d4e5f6a7b8c9d0e1
+        products:
+          type: array
+          items:
+            $ref: '#/components/schemas/SaleProduct'
+        totalAmount:
+          type: number
+          example: 59.98
+        profit:
+          type: number
+          example: 29.98
+        soldBy:
+          $ref: '#/components/schemas/User'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateSaleBody:
+      type: object
+      required: [products]
+      properties:
+        products:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [product, quantity, sellingPrice]
+            properties:
+              product:
+                type: string
+                example: 64a1b2c3d4e5f6a7b8c9d0e1
+              quantity:
+                type: integer
+                minimum: 1
+                example: 2
+              sellingPrice:
+                type: number
+                minimum: 0
+                example: 29.99

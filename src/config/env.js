@@ -1,0 +1,29 @@
+const dotenv = require('dotenv').config();
+
+const {
+  PORT,
+  MONGO_URI,
+  JWT_SECRET,
+  JWT_EXPIRE,
+  EMAIL_HOST,
+  EMAIL_PORT,
+  EMAIL_USER,
+  EMAIL_PASSWORD,
+  EMAIL_FROM,
+  RESET_PASSWORD_EXPIRE,
+  FRONTEND_URL
+} = process.env;
+
+module.exports = {
+  PORT,
+  MONGO_URI,
+  JWT_SECRET,
+  JWT_EXPIRE,
+  EMAIL_HOST,
+  EMAIL_PORT,
+  EMAIL_USER,
+  EMAIL_PASSWORD,
+  EMAIL_FROM,
+  RESET_PASSWORD_EXPIRE: RESET_PASSWORD_EXPIRE || "15m",
+  FRONTEND_URL
+};
