@@ -32,4 +32,5 @@ router.post("/", protect, authorize("admin"), createProductValidation, validateR
 router.put("/:id", protect, authorize("admin"), updateProductValidation, validateRequest, updateProduct);
 router.delete("/:id", protect, authorize("admin"), productIdValidation, validateRequest, deleteProduct);
 
+
 module.exports = router;
