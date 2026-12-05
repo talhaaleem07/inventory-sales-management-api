@@ -32,7 +32,7 @@
     "express-validator": "^7.0.1",
     "json2csv": "^6.0.0-alpha.2",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^9.11.4",
+    "mongoose": "^9.12.2",
     "nodemailer": "^10.1.4"
   }
 }
